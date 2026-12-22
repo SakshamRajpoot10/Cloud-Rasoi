@@ -1,0 +1,26 @@
+# Local profile: persistent file-backed H2 in PostgreSQL compatibility mode (H2 console disabled)
+# When Docker/PostgreSQL is available, override SPRING_DATASOURCE_URL to jdbc:postgresql://127.0.0.1:5432/cloud_rasoi
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:./data/cloud_rasoi_local;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;AUTO_SERVER=FALSE;DATABASE_TO_LOWER=TRUE}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.h2.Driver}
+    username: ${SPRING_DATASOURCE_USERNAME:cr_local}
+    password: ${SPRING_DATASOURCE_PASSWORD:cr_local_dev_only}
+  h2:
+    console:
+      enabled: false
+  sql:
+    init:
+      mode: never
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+
+cloud-rasoi:
+  local-seed:
+    enabled: true
+  cookie:
+    secure: false
+  otp:
+    dev-preview: true

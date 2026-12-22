@@ -10,8 +10,20 @@ desktop.ini
 *.log
 *.tmp
 
+# Secrets and local runtime state
+.env
+.env.*
+!.env.example
+.local/
+*.pem
+*.key
+*.p12
+*.dump
+*.sql.bak
+
 # Backend
 backend/target/
+backend/data/
 backend/.mvn/wrapper/maven-wrapper.jar
 backend/help.txt
 
@@ -19,5 +31,7 @@ backend/help.txt
 frontend/node_modules/
 frontend/dist/
 frontend/.env
-frontend/.env.local
+frontend/.env.*
 frontend/.oxlintrc.json
+frontend/playwright-report/
+frontend/test-results/

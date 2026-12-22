@@ -3,9 +3,21 @@ services:
     name: cloud-rasoi-backend
     env: docker
     plan: free
+    dockerContext: .
     dockerfilePath: backend/Dockerfile
+    healthCheckPath: /actuator/health/readiness
     envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
       - key: SPRING_SQL_INIT_MODE
-        value: always
+        value: never
       - key: SPRING_JPA_HIBERNATE_DDL_AUTO
-        value: update
+        value: validate
+      - key: AI_MODE
+        value: mock
+      - key: AI_LIVE_ALLOWED
+        value: "false"
+      - key: WEB_SEARCH_ENABLED
+        value: "false"
+      - key: VOICE_REMOTE_ENABLED
+        value: "false"

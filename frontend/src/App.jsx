@@ -5,12 +5,17 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  ChevronRight, ArrowLeft, ArrowRight, Heart, MessageCircle, Share2, Bookmark, 
-  Clock, Check, Search, MapPin, Star, Plus, Minus, ShoppingBag, Trash2, 
-  Shield, HelpCircle, Phone, X, User as UserIcon, Lock, Mail, CreditCard, 
-  Landmark, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Navigation, Menu
+import {
+  ChevronRight, ArrowLeft, ArrowRight, Heart, MessageCircle, Share2, Bookmark,
+  Clock, Check, Search, MapPin, Star, Plus, Minus, ShoppingBag, Trash2,
+  Shield, HelpCircle, Phone, X, User as UserIcon, Lock, Mail, CreditCard,
+  Landmark, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Navigation, Menu, Sparkles
 } from 'lucide-react';
+import { api, bootstrapSession, createIdempotencyKey } from './shared/api/client';
+import AssistantDrawer from './features/assistant/AssistantDrawer';
+import OperationsBoard from './features/operations/OperationsBoard';
+import MealPlannerPanel from './features/discovery/MealPlannerPanel';
+import OtpAuthModal from './features/auth/OtpAuthModal';
 
 // --- Animated Wave Component (Mathematical Liquid Motion) ---
 const AnimatedWave = ({ className, pathClass, fill, baseHeight = 60, amplitude = 15, frequency = 0.005, speed = 0.02 }) => {
@@ -138,7 +143,7 @@ const imageMap = {
   'tandoori_roti.jpg': 'https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=300&h=300&fit=crop',
   'masala_dosa.jpg': 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?w=300&h=300&fit=crop',
   'idli_sambar.jpg': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=300&h=300&fit=crop',
-  'medu_vada.jpg': 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=300&h=300&fit=crop',
+  'medu_vada.jpg': '/images/dosa_express.png',
   'rava_dosa.jpg': 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?w=300&h=300&fit=crop',
   'filter_coffee.jpg': 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=300&h=300&fit=crop',
   'chicken_biryani.jpg': 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=300&h=300&fit=crop',
@@ -147,10 +152,10 @@ const imageMap = {
   'veg_biryani.jpg': 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=300&h=300&fit=crop',
   'garlic_naan.jpg': 'https://images.unsplash.com/photo-1533777857889-4be7c70b33f7?w=300&h=300&fit=crop',
   'mirchi_salan.jpg': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=300&h=300&fit=crop',
-  'pani_puri.jpg': 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=300&h=300&fit=crop',
-  'samosa_chaat.jpg': 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=300&h=300&fit=crop',
+  'pani_puri.jpg': '/images/chaat_corner.png',
+  'samosa_chaat.jpg': '/images/chaat_corner.png',
   'chole_bhature.jpg': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=300&h=300&fit=crop',
-  'pav_bhaji.jpg': 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=300&h=300&fit=crop',
+  'pav_bhaji.jpg': '/images/chaat_corner.png',
   'gulab_jamun.jpg': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=300&h=300&fit=crop',
   'rasgulla.jpg': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=300&h=300&fit=crop',
   'kulfi.jpg': 'https://images.unsplash.com/photo-1501443782782-782a09d9b4ae?w=300&h=300&fit=crop',
@@ -212,7 +217,7 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
   return d.toFixed(1);
 };
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+const API_BASE_URL = ''; // Same-origin via Vite proxy (dev) or Vercel rewrite (prod)
 
 const signatureDishes = [
   {
@@ -291,7 +296,16 @@ const signatureDishes = [
 
 export default function App() {
   // Navigation & View States
-  const [currentView, setCurrentView] = useState('home'); 
+  const [currentView, setCurrentView] = useState(() => {
+    if (typeof window === 'undefined') return 'home';
+    const p = window.location.pathname;
+    if (p.startsWith('/operations/kitchen')) return 'ops-kitchen';
+    if (p.startsWith('/operations/dispatch')) return 'ops-dispatch';
+    if (p.startsWith('/explore')) return 'explore';
+    if (p.startsWith('/orders')) return 'orders';
+    return 'home';
+  });
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false); 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -393,21 +407,19 @@ export default function App() {
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, []);
 
-  // Load User from LocalStorage on startup, clear hash, and scroll to top
+  // Bootstrap authenticated session via HttpOnly refresh cookie (purges legacy localStorage.user)
   useEffect(() => {
-    const savedUser = localStorage.getItem('user');
-    if (savedUser) {
-      const parsed = JSON.parse(savedUser);
-      setCurrentUser(parsed);
-      setCustomerName(parsed.username);
-      setDeliveryAddress(parsed.address || '');
-    }
-    
-    // Clear hash on refresh to prevent auto-scrolling to sections
+    bootstrapSession().then(user => {
+      if (user) {
+        setCurrentUser(user);
+        setCustomerName(user.username);
+        setDeliveryAddress(user.address || '');
+      }
+    });
+
     if (window.location.hash) {
       window.history.replaceState(null, null, ' ');
     }
-    // Force scroll to top on load/refresh
     window.scrollTo(0, 0);
   }, []);
 
@@ -424,19 +436,35 @@ export default function App() {
     }
   }, [currentView]);
 
-  // Fetch User Addresses when Logged In
+  // Keep browser URL in sync with active view
+  useEffect(() => {
+    const pathMap = {
+      home: '/',
+      explore: '/explore',
+      orders: '/orders',
+      profile: '/profile',
+      'ops-kitchen': '/operations/kitchen',
+      'ops-dispatch': '/operations/dispatch',
+    };
+    const nextPath = pathMap[currentView];
+    if (nextPath && window.location.pathname !== nextPath) {
+      window.history.replaceState(null, '', nextPath);
+    }
+  }, [currentView]);
+
+  // Fetch User Addresses when Logged In (v2 authenticated endpoint)
   useEffect(() => {
     if (currentUser) {
-      fetch(`${API_BASE_URL}/api/users/${currentUser.id}/addresses`)
-        .then(res => res.json())
+      api.getAddresses()
         .then(data => {
-          setAddresses(data);
-          if (data.length) {
-            setSelectedAddressId(data[0].id);
-            setDeliveryAddress(data[0].addressLine);
+          const list = Array.isArray(data) ? data : [];
+          setAddresses(list);
+          if (list.length) {
+            setSelectedAddressId(list[0].id);
+            setDeliveryAddress(list[0].addressLine);
           }
         })
-        .catch(err => console.error("Error fetching addresses:", err));
+        .catch(() => setAddresses([]));
     } else {
       setAddresses([]);
       setSelectedAddressId(null);
@@ -467,13 +495,12 @@ export default function App() {
       .catch(err => console.error("Error fetching restaurants:", err));
   }, []);
 
-  // Fetch user orders when viewing history
+  // Fetch user orders via v2 authenticated endpoint
   const fetchUserOrders = () => {
     if (!currentUser) return;
-    fetch(`${API_BASE_URL}/api/orders/user/${currentUser.id}`)
-      .then(res => res.json())
-      .then(data => setUserOrders(data))
-      .catch(err => console.error("Error fetching orders:", err));
+    api.getMyOrders()
+      .then(data => setUserOrders(Array.isArray(data) ? data : []))
+      .catch(() => setUserOrders([]));
   };
 
   useEffect(() => {
@@ -499,12 +526,7 @@ export default function App() {
   const handleAddAddress = (e) => {
     e.preventDefault();
     if (!currentUser) return;
-    fetch(`${API_BASE_URL}/api/users/${currentUser.id}/addresses`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label: newAddressLabel, addressLine: newAddressLine })
-    })
-      .then(res => res.json())
+    api.addAddress({ label: newAddressLabel, addressLine: newAddressLine })
       .then(data => {
         setAddresses(prev => [...prev, data]);
         setSelectedAddressId(data.id);
@@ -519,9 +541,7 @@ export default function App() {
   // Delete Address Handler
   const handleDeleteAddress = (addressId) => {
     if (!currentUser) return;
-    fetch(`${API_BASE_URL}/api/users/${currentUser.id}/addresses/${addressId}`, {
-      method: 'DELETE'
-    })
+    api.deleteAddress(addressId)
       .then(() => {
         setAddresses(prev => prev.filter(a => a.id !== addressId));
         if (selectedAddressId === addressId) {
@@ -532,24 +552,37 @@ export default function App() {
       .catch(err => console.error("Error deleting address:", err));
   };
 
-  // GPS Geolocation Handler
+  // Real GPS Geolocation Handler + Free Reverse Geocoding (OpenStreetMap Nominatim)
   const handleUseCurrentLocation = () => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const { latitude, longitude } = position.coords;
-          setActiveCoords({ lat: latitude, lng: longitude });
-          setActiveLocationName("Current Location (🎯)");
-          setShowLocationModal(false);
-        },
-        (error) => {
-          console.error("Geolocation error:", error);
-          alert("Could not access your location. Please select manually.");
-        }
-      );
-    } else {
-      alert("Geolocation is not supported by your browser.");
+    if (!navigator.geolocation) {
+      alert("Geolocation is not supported by your browser. Please select manually.");
+      return;
     }
+    setActiveLocationName("Detecting GPS...");
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        setActiveCoords({ lat: latitude, lng: longitude });
+        setShowLocationModal(false);
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`);
+          const geo = await res.json();
+          const addr = geo?.address || {};
+          const area = addr.suburb || addr.neighbourhood || addr.quarter || addr.village || addr.town || addr.city_district;
+          const city = addr.city || addr.town || addr.state_district || addr.state;
+          const label = area && city ? `${area}, ${city}` : (city || `${latitude.toFixed(3)}, ${longitude.toFixed(3)}`);
+          setActiveLocationName(label);
+        } catch {
+          setActiveLocationName(`GPS (${latitude.toFixed(3)}, ${longitude.toFixed(3)})`);
+        }
+      },
+      (error) => {
+        console.error("Geolocation error:", error);
+        setActiveLocationName('Indiranagar, Bangalore');
+        alert("Location permission denied or unavailable. Please allow GPS access or select manually.");
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
   };
 
   // Preset Selector
@@ -566,40 +599,39 @@ export default function App() {
     return calculateDistance(activeCoords.lat, activeCoords.lng, rCoords.lat, rCoords.lng);
   };
 
-  // Live search (matching both Restaurants and Dishes)
+  // Live search + category + Veg Only filter via v2 API (nearest-first sorting + deduplication)
   useEffect(() => {
-    let result = restaurants;
-    if (selectedCategory !== 'All') {
-      result = restaurants.filter(r => 
-        r.cuisines.toLowerCase().includes(selectedCategory.toLowerCase()) ||
-        (selectedCategory === 'Sweets' && r.cuisines.toLowerCase().includes('dessert')) ||
-        (selectedCategory === 'Chaat' && r.cuisines.toLowerCase().includes('street food'))
-      );
-    }
+    const controller = new AbortController();
+    const cat = selectedCategory !== 'All' ? selectedCategory : '';
+    const q = searchQuery.trim();
+    const diet = vegOnly ? 'veg' : '';
 
-    if (searchQuery.trim() !== '') {
-      // 1. Search Restaurants
-      fetch(`${API_BASE_URL}/api/restaurants/search?query=${searchQuery}`)
-        .then(res => res.json())
-        .then(data => setFilteredRestaurants(data))
-        .catch(() => {
-          const localFiltered = result.filter(r => 
-            r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            r.cuisines.toLowerCase().includes(searchQuery.toLowerCase())
-          );
-          setFilteredRestaurants(localFiltered);
+    if (q !== '' || cat !== '' || diet !== '') {
+      api.search({ q, category: cat, diet }, controller.signal)
+        .then(data => {
+          const uniqueKitchens = [];
+          const seen = new Set();
+          for (const k of (data?.kitchens || [])) {
+            if (!seen.has(k.id)) {
+              seen.add(k.id);
+              uniqueKitchens.push(k);
+            }
+          }
+          // Sort kitchens nearest-first by real distance
+          uniqueKitchens.sort((a, b) => Number(getRestaurantDistance(a.id)) - Number(getRestaurantDistance(b.id)));
+          setFilteredRestaurants(uniqueKitchens);
+          setSearchDishesResults(data?.dishes || []);
+        })
+        .catch(err => {
+          if (err?.name === 'AbortError') return;
         });
-
-      // 2. Search Dishes
-      fetch(`${API_BASE_URL}/api/restaurants/search/dishes?query=${searchQuery}`)
-        .then(res => res.json())
-        .then(data => setSearchDishesResults(data))
-        .catch(() => setSearchDishesResults([]));
+      return () => controller.abort();
     } else {
-      setFilteredRestaurants(result);
+      const sorted = [...restaurants].sort((a, b) => Number(getRestaurantDistance(a.id)) - Number(getRestaurantDistance(b.id)));
+      setFilteredRestaurants(sorted);
       setSearchDishesResults([]);
     }
-  }, [searchQuery, selectedCategory, restaurants]);
+  }, [searchQuery, selectedCategory, vegOnly, restaurants, activeCoords]);
 
   // Cart Management
   const addToCart = (item) => {
@@ -639,25 +671,15 @@ export default function App() {
   const getCartSubtotal = () => cart.reduce((acc, i) => acc + (i.price * i.quantity), 0);
   const getCartCount = () => cart.reduce((acc, i) => acc + i.quantity, 0);
 
-  // Authentication Handlers
+  // Authentication Handlers (v2: in-memory JWT + HttpOnly refresh cookie)
   const handleLogin = (e) => {
     e.preventDefault();
     setAuthError('');
-    fetch(`${API_BASE_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: authUsername, password: authPassword })
-    })
-      .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || "Login failed");
-        return data;
-      })
-      .then(data => {
-        setCurrentUser(data.user);
-        setCustomerName(data.user.username);
-        setDeliveryAddress(data.user.address || '');
-        localStorage.setItem('user', JSON.stringify(data.user));
+    api.login(authUsername, authPassword)
+      .then(user => {
+        setCurrentUser(user);
+        setCustomerName(user.username);
+        setDeliveryAddress(user.address || '');
         setAuthModal(null);
         setAuthUsername('');
         setAuthPassword('');
@@ -668,27 +690,17 @@ export default function App() {
   const handleRegister = (e) => {
     e.preventDefault();
     setAuthError('');
-    fetch(`${API_BASE_URL}/api/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ 
-        username: authUsername, 
-        password: authPassword, 
-        email: authEmail, 
-        phone: authPhone, 
-        address: authAddress 
-      })
+    api.register({
+      username: authUsername,
+      password: authPassword,
+      email: authEmail,
+      phone: authPhone,
+      address: authAddress
     })
-      .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.message || "Registration failed");
-        return data;
-      })
-      .then(data => {
-        setCurrentUser(data.user);
-        setCustomerName(data.user.username);
-        setDeliveryAddress(data.user.address || '');
-        localStorage.setItem('user', JSON.stringify(data.user));
+      .then(user => {
+        setCurrentUser(user);
+        setCustomerName(user.username);
+        setDeliveryAddress(user.address || '');
         setAuthModal(null);
         setAuthUsername('');
         setAuthPassword('');
@@ -699,13 +711,14 @@ export default function App() {
       .catch(err => setAuthError(err.message));
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await api.logout();
     setCurrentUser(null);
-    localStorage.removeItem('user');
+    setIsAssistantOpen(false);
     setCurrentView('home');
   };
 
-  // Place Order through Payment Gateway
+  // Place Order via v2 server quotes + idempotent order API (COD or MOCK_GATEWAY)
   const handleProceedToPayment = (e) => {
     e.preventDefault();
     if (!currentUser) {
@@ -715,66 +728,49 @@ export default function App() {
     setPaymentStep('pay-select');
   };
 
-  const handleExecutePayment = () => {
+  const handleExecutePayment = async () => {
     setPaymentError('');
     setPaymentStep('processing');
-
-    const orderPayload = {
-      userId: currentUser.id,
-      customerName,
-      address: deliveryAddress,
-      paymentMethod,
-      paymentDetails: {
-        cardNumber,
-        cvv: cardCvv,
-        upiId
-      },
-      items: cart.map(item => ({
-        menuItemId: item.id,
-        name: item.name,
-        quantity: item.quantity,
-        price: item.price
-      }))
-    };
-
-    setTimeout(() => {
-      fetch(`${API_BASE_URL}/api/orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(orderPayload)
-      })
-        .then(async res => {
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.message || "Order placement failed");
-          return data;
-        })
-        .then(data => {
-          setActiveOrder(data.order);
-          setOrderStatus(data.order.status);
-          setOrderItemsList(data.items);
-          setCart([]);
-          setPaymentStep('success');
-          startPollingOrder(data.order.id);
-        })
-        .catch(err => {
-          setPaymentError(err.message);
-          setPaymentStep('pay-select');
-        });
-    }, 2500);
+    try {
+      const kitchenId = cart[0]?.restaurantId ? String(cart[0].restaurantId) : '2';
+      const quote = await api.createQuote({
+        kitchenId,
+        addressId: selectedAddressId || null,
+        deliveryAddress,
+        items: cart.map(item => ({
+          menuItemId: String(item.id),
+          quantity: item.quantity
+        }))
+      });
+      const safeMethod = paymentMethod === 'COD' ? 'COD' : 'MOCK_GATEWAY';
+      const orderData = await api.placeOrder(quote.quoteId, safeMethod, createIdempotencyKey());
+      setActiveOrder(orderData);
+      setOrderStatus(orderData.status);
+      setOrderItemsList(orderData.items || []);
+      setCart([]);
+      setPaymentStep('success');
+      startPollingOrder(orderData.publicId || orderData.id);
+    } catch (err) {
+      setPaymentError(err.message || 'Order placement failed');
+      setPaymentStep('pay-select');
+    }
   };
 
-  // Poll order status
+  // Poll order status via authenticated v2 endpoint
   const startPollingOrder = (orderId) => {
-    const pollInterval = setInterval(() => {
-      fetch(`${API_BASE_URL}/api/orders/${orderId}`)
-        .then(res => res.json())
-        .then(data => {
-          setOrderStatus(data.order.status);
-          if (data.order.status === 'DELIVERED') {
+    const pollInterval = setInterval(async () => {
+      try {
+        const data = await api.getMyOrders();
+        const found = (data || []).find(o => o.publicId === orderId || o.id === orderId);
+        if (found) {
+          setOrderStatus(found.status);
+          if (['DELIVERED', 'REJECTED', 'CANCELLED'].includes(found.status)) {
             clearInterval(pollInterval);
           }
-        })
-        .catch(() => clearInterval(pollInterval));
+        }
+      } catch {
+        // transient retry on next tick
+      }
     }, 4000);
   };
 
@@ -816,24 +812,18 @@ export default function App() {
       .catch(err => setContactError(err.message));
   };
 
-  // Newsletter Submission
+  // Newsletter Submission (honest persistence reporting)
   const handleNewsletterSubmit = (e) => {
     e.preventDefault();
     setNewsletterMessage('');
 
-    fetch(`${API_BASE_URL}/api/newsletter/subscribe`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: newsletterEmail })
-    })
-      .then(res => res.json())
+    api.subscribeNewsletter(newsletterEmail)
       .then(data => {
         setNewsletterMessage(data.message);
         setNewsletterEmail('');
       })
-      .catch(() => {
-        setNewsletterMessage("Thank you for subscribing to Cloud Rasoi!");
-        setNewsletterEmail('');
+      .catch(err => {
+        setNewsletterMessage(err.message || 'Could not subscribe right now. Please try again.');
       });
   };
 
@@ -866,8 +856,8 @@ export default function App() {
             }, 50);
           }
         }} style={{ cursor: 'pointer' }}>
-          <span className="logo-emoji-brand" style={{ fontSize: '28px', marginRight: '8px' }}>🍲</span>
-          <span className="logo-text-brand" style={{ fontFamily: 'var(--font-display)', fontSize: '32px', letterSpacing: '0.05em', color: 'var(--color-deep-indigo)', transform: 'translateY(2px)', display: 'inline-block' }}>
+          <span className="logo-emoji-brand" style={{ fontSize: '22px', marginRight: '6px' }}>🍲</span>
+          <span className="logo-text-brand" style={{ fontFamily: 'var(--font-display)', fontSize: '25px', letterSpacing: '0.04em', color: 'var(--color-deep-indigo)', whiteSpace: 'nowrap', display: 'inline-block' }}>
             Cloud Rasoi
           </span>
         </div>
@@ -898,7 +888,7 @@ export default function App() {
           </div>
         )}
         
-        {/* Navigation Links - Desktop Only */}
+        {/* Navigation Links - Clean, Single-Line Desktop Nav */}
         <ul className="nav-links">
           {currentView === 'home' ? (
             <>
@@ -906,14 +896,17 @@ export default function App() {
               <li className="nav-link"><a href="#products">Products</a></li>
               <li className="nav-link"><a href="#recipes">Recipes</a></li>
               <li className="nav-link"><a href="#contact">Contact</a></li>
-              <li className="nav-link highlight-link" onClick={() => setCurrentView('explore')}>
-                Order Online 🛵
-              </li>
             </>
           ) : (
             <>
               <li className="nav-link" onClick={() => setCurrentView('home')}>Home</li>
               <li className="nav-link highlight-link" onClick={() => setCurrentView('explore')}>Browse Food</li>
+              {currentUser && ['KITCHEN_MANAGER', 'DISPATCHER', 'RIDER', 'ADMIN'].includes(currentUser.role) && (
+                <>
+                  <li className="nav-link" onClick={() => setCurrentView('ops-kitchen')}>Kitchen</li>
+                  <li className="nav-link" onClick={() => setCurrentView('ops-dispatch')}>Dispatch</li>
+                </>
+              )}
             </>
           )}
         </ul>
@@ -1125,7 +1118,7 @@ export default function App() {
                   <path d="M10,48 Q15,53 20,48 T30,48 T40,48 T50,48 T60,48 T70,48 T80,48 T90,48" stroke="#24963f" strokeWidth="2" />
                   <path d="M15,53 L85,53 L75,60 L65,53 Z" fill="var(--color-honey-gold)" stroke="var(--color-honey-gold)" strokeWidth="2" />
                   <rect x="12" y="58" width="76" height="8" rx="4" fill="rgba(100, 50, 20, 0.1)" stroke="currentColor" strokeWidth="2.5" />
-                  <path d="M15,70 L85,70 C85,78 15,78 15,70 Z" fill="rgba(210, 182, 140, 0.1)" stroke="currentColor" stroke-width="2.5" />
+                  <path d="M15,70 L85,70 C85,78 15,78 15,70 Z" fill="rgba(210, 182, 140, 0.1)" stroke="currentColor" strokeWidth="2.5" />
                 </svg>
               </FloatingElement>
 
@@ -1450,13 +1443,31 @@ export default function App() {
               </div>
             </div>
 
+            {/* Delivered-Budget Meal Planner (positioned right up top!) */}
+            <MealPlannerPanel
+              currentZone={activeLocationName}
+              onApplyPlan={(plan) => {
+                if (!plan?.items?.length) return;
+                const it = plan.items[0];
+                setCart([{
+                  id: it.menuItemId,
+                  name: it.name,
+                  price: (it.unitPricePaise || 0) / 100,
+                  isVeg: it.isVeg,
+                  quantity: it.quantity,
+                  restaurantId: plan.kitchenId,
+                }]);
+                setIsCartOpen(true);
+              }}
+            />
+
             {/* Category Carousel */}
-            <section className="categories-section" style={{ marginBottom: '40px' }}>
-              <h3 className="section-title-ordering">Inspiration for your organic meal</h3>
+            <section className="categories-section" style={{ marginBottom: '24px' }}>
+              <h3 className="section-title-ordering">Browse by Category</h3>
               <div className="categories-slider">
                 {categories.map((cat, idx) => (
-                  <div 
-                    key={idx} 
+                  <div
+                    key={idx}
                     className={`category-card ${selectedCategory === cat.name ? 'active' : ''}`}
                     onClick={() => setSelectedCategory(cat.name)}
                   >
@@ -1473,47 +1484,45 @@ export default function App() {
               </div>
             </section>
 
-            {/* Dishes Search Results (Swiggy/Zomato Style Matcher) */}
-            {searchQuery.trim() !== '' && searchDishesResults.length > 0 && (
-              <section className="dishes-search-section" style={{ marginBottom: '48px' }}>
-                <h3 className="section-title-ordering" style={{ borderBottom: '2px solid var(--color-border)', paddingBottom: '8px', marginBottom: '24px' }}>
-                  Dishes Matching <span className="highlight-text">"{searchQuery}"</span>
+            {/* Live Dishes Results (updates on BOTH search AND category pills AND Veg Only!) */}
+            {(searchQuery.trim() !== '' || selectedCategory !== 'All' || vegOnly) && searchDishesResults.length > 0 && (
+              <section className="dishes-search-section" style={{ marginBottom: '32px' }}>
+                <h3 className="section-title-ordering" style={{ borderBottom: '2px solid var(--color-border)', paddingBottom: '8px', marginBottom: '16px' }}>
+                  {searchQuery.trim() !== ''
+                    ? <>Dishes matching <span className="highlight-text">"{searchQuery}"</span></>
+                    : selectedCategory !== 'All'
+                    ? <>{selectedCategory} Dishes {vegOnly ? '(Veg Only)' : ''}</>
+                    : <>Pure Veg Dishes</>}
+                  <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-text-light)', marginLeft: '10px' }}>
+                    ({searchDishesResults.length})
+                  </span>
                 </h3>
-                
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '24px' }}>
-                  {searchDishesResults.filter(dish => !vegOnly || (dish.isVeg !== undefined ? dish.isVeg : dish.veg)).map(dish => {
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: '16px' }}>
+                  {searchDishesResults.map(dish => {
                     const parentRest = restaurants.find(r => r.id === dish.restaurantId);
-                    const distance = parentRest ? getRestaurantDistance(parentRest.id) : '2.5';
+                    const distance = parentRest ? getRestaurantDistance(parentRest.id) : '—';
                     const isVeg = dish.isVeg !== undefined ? dish.isVeg : dish.veg;
-                    
+
                     return (
-                      <div key={dish.id} className="dish-card" style={{ padding: '16px', position: 'relative' }}>
+                      <div key={dish.id} className="dish-card" style={{ padding: '14px', position: 'relative' }}>
                         <div className="dish-details">
-                          <span className={`veg-dot ${isVeg ? 'veg' : 'non-veg'}`} style={{ marginBottom: '6px' }} />
-                          <h4 className="dish-name" style={{ fontSize: '16px' }}>{dish.name}</h4>
-                          <span className="dish-price" style={{ fontSize: '14px', margin: '4px 0' }}>₹{dish.price}</span>
-                          <p className="dish-desc" style={{ fontSize: '12px', margin: '8px 0', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                          <span className={`veg-dot ${isVeg ? 'veg' : 'non-veg'}`} style={{ marginBottom: '4px' }} />
+                          <h4 className="dish-name" style={{ fontSize: '15px' }}>{dish.name}</h4>
+                          <span className="dish-price" style={{ fontSize: '14px', margin: '3px 0' }}>₹{dish.price}</span>
+                          <p className="dish-desc" style={{ fontSize: '12px', margin: '6px 0', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                             {dish.description}
                           </p>
                           {parentRest && (
-                            <div 
+                            <div
                               onClick={() => handleSelectRestaurant(parentRest)}
-                              style={{ 
-                                fontSize: '11px', 
-                                color: 'var(--color-primary)', 
-                                fontWeight: 600, 
-                                cursor: 'pointer', 
-                                marginTop: '6px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px'
-                              }}
+                              style={{ fontSize: '11px', color: 'var(--color-primary)', fontWeight: 600, cursor: 'pointer', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px' }}
                             >
-                              🏪 {parentRest.name} • 📍 {distance} km away
+                              {parentRest.name} • {distance} km away
                             </div>
                           )}
                         </div>
-                        <div className="dish-img-container" style={{ width: '100px', height: '100px' }}>
+                        <div className="dish-img-container" style={{ width: '96px', height: '96px' }}>
                           <img src={getFoodImage(dish.imageName)} alt={dish.name} className="dish-img" />
                           <button className="add-to-cart-btn" onClick={() => addToCart(dish)}>
                             ADD
@@ -1526,15 +1535,15 @@ export default function App() {
               </section>
             )}
 
-            {/* Restaurants Grid */}
+            {/* Restaurants Grid (sorted nearest-first, real server vegOnly filter) */}
             <section className="restaurants-section">
               <h3 className="section-title-ordering">
-                {searchQuery.trim() !== '' ? `Kitchens matching "${searchQuery}"` : selectedCategory === 'All' ? 'Best Cloud Kitchens' : `${selectedCategory} Kitchens`}
+                {searchQuery.trim() !== '' ? `Kitchens near you` : selectedCategory === 'All' ? 'Best Cloud Kitchens' : `${selectedCategory} Kitchens`}
               </h3>
-              
-              {filteredRestaurants.filter(r => !vegOnly || r.cuisines.toLowerCase().includes('veg') || r.name.toLowerCase().includes('dosa') || r.name.toLowerCase().includes('dakshin') || r.name.toLowerCase().includes('sweet') || r.name.toLowerCase().includes('chaat')).length > 0 ? (
+
+              {filteredRestaurants.length > 0 ? (
                 <div className="restaurants-grid">
-                  {filteredRestaurants.filter(r => !vegOnly || r.cuisines.toLowerCase().includes('veg') || r.name.toLowerCase().includes('dosa') || r.name.toLowerCase().includes('dakshin') || r.name.toLowerCase().includes('sweet') || r.name.toLowerCase().includes('chaat')).map(restaurant => {
+                  {filteredRestaurants.map(restaurant => {
                     const distance = getRestaurantDistance(restaurant.id);
                     return (
                       <div 
@@ -2350,7 +2359,7 @@ export default function App() {
       )}
 
       {/* --- User Authentication Modals --- */}
-      {authModal && (
+      {false && authModal && (
         <div className="auth-overlay" onClick={() => setAuthModal(null)}>
           <div className="auth-modal" onClick={(e) => e.stopPropagation()}>
             <div className="auth-header">
@@ -2470,7 +2479,7 @@ export default function App() {
             <div className="tracking-header">
               <div className="tracking-brand">
                 <span style={{ fontSize: '20px' }}>🍲</span>
-                <h3>Live Track Order #{activeOrder.id}</h3>
+                <h3>Live Track Order {activeOrder.publicId || `#${activeOrder.id}`}</h3>
               </div>
               <button className="btn-close-tracking" onClick={() => setActiveOrder(null)}>
                 <X size={20} />
@@ -2663,6 +2672,61 @@ export default function App() {
         </div>
       )}
 
+      {/* Passwordless Phone/Email OTP Auth Modal */}
+      <OtpAuthModal
+        isOpen={Boolean(authModal)}
+        onClose={() => setAuthModal(null)}
+        onSuccess={(user) => {
+          setCurrentUser(user);
+          setCustomerName(user.username || user.phone || user.email || 'Customer');
+          setDeliveryAddress(user.address || '');
+          setAuthModal(null);
+        }}
+      />
+
+      {/* Operations Board Views (Kitchen & Dispatch) */}
+      {(currentView === 'ops-kitchen' || currentView === 'ops-dispatch') && (
+        <OperationsBoard
+          mode={currentView === 'ops-kitchen' ? 'kitchen' : 'dispatch'}
+          currentUser={currentUser}
+          onRequireAuth={() => setAuthModal('login')}
+          onBackHome={() => setCurrentView('home')}
+        />
+      )}
+
+      {/* Floating Grounded Food Assistant */}
+      <button
+        type="button"
+        className="cr-assistant-fab"
+        onClick={() => setIsAssistantOpen(true)}
+        aria-label="Open Cloud Rasoi Food Assistant"
+      >
+        <Sparkles size={18} />
+        <span>Ask Rasoi AI</span>
+      </button>
+
+      <AssistantDrawer
+        isOpen={isAssistantOpen}
+        onClose={() => setIsAssistantOpen(false)}
+        currentUser={currentUser}
+        onRequireAuth={() => {
+          setIsAssistantOpen(false);
+          setAuthModal('login');
+        }}
+        onApplyProposal={(payload) => {
+          setCart([{
+            id: payload.menuItemId,
+            name: payload.name,
+            price: payload.unitPrice ?? (payload.unitPricePaise / 100),
+            isVeg: payload.isVeg,
+            quantity: payload.quantity,
+            restaurantId: payload.kitchenId,
+          }]);
+          setIsAssistantOpen(false);
+          setIsCartOpen(true);
+        }}
+      />
+
       {/* --- Footer --- */}
       <footer className="footer">
         <div className="container">
@@ -2680,6 +2744,8 @@ export default function App() {
                 <li onClick={() => setCurrentView('explore')}>Order Online</li>
                 <li onClick={() => { setCurrentView('home'); window.location.hash = '#about'; }}>Our Story</li>
                 <li onClick={() => { setCurrentView('home'); window.location.hash = '#recipes'; }}>Recipes</li>
+                <li onClick={() => setCurrentView('ops-kitchen')}>Kitchen Portal</li>
+                <li onClick={() => setCurrentView('ops-dispatch')}>Dispatch Portal</li>
               </ul>
             </div>
             <div className="footer-col">

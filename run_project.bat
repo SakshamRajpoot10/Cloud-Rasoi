@@ -1,52 +1,27 @@
 @echo off
-title Cloud Rasoi Startup Manager
-echo =========================================================
-echo               STARTING CLOUD RASOI
-echo =========================================================
-echo.
+setlocal
+echo =========================================
+echo   Cloud Rasoi 2.0 - Local Launcher (Win)
+echo =========================================
 
-:: Check if Java is installed
-java -version >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [ERROR] Java is not installed or not in your PATH.
-    echo Please install JDK 17 or higher to run the backend.
-    pause
-    exit /b
+if not defined JAVA_HOME (
+  if exist "C:\Program Files\Java\jdk-25" (
+    set "JAVA_HOME=C:\Program Files\Java\jdk-25"
+  )
 )
 
-:: Check if Node.js is installed
-node -v >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [ERROR] Node.js is not installed or not in your PATH.
-    echo Please install Node.js to run the frontend.
-    pause
-    exit /b
-)
+echo [1/2] Starting Spring Boot backend on http://127.0.0.1:8080 (profile: local)...
+start "Cloud Rasoi Backend" cmd /k "cd /d \"%~dp0backend\" && set SPRING_PROFILES_ACTIVE=local && mvnw.cmd -o spring-boot:run"
 
-echo [1/3] Starting Backend Server (Spring Boot on Port 8080)...
-start "Cloud Rasoi - Backend Server" cmd /c "cd backend && mvnw.cmd spring-boot:run"
-
-echo [2/3] Starting Frontend Server (Vite/React on Port 5173)...
-start "Cloud Rasoi - Frontend Dev Server" cmd /c "cd frontend && npm run dev"
-
-echo [3/3] Waiting for servers to initialize (10 seconds)...
-timeout /t 10 /nobreak >nul
+echo [2/2] Starting Vite frontend on http://localhost:5173 ...
+start "Cloud Rasoi Frontend" cmd /k "cd /d \"%~dp0frontend\" && npm run dev -- --host localhost --port 5173 --strictPort"
 
 echo.
-echo [SUCCESS] Opening Cloud Rasoi in your default browser...
-start http://localhost:5173/
-
-echo.
-echo =========================================================
-echo   Cloud Rasoi is now running!
-echo   -----------------------------------------------------
-echo   - Frontend URL:  http://localhost:5173/
-echo   - Backend URL:   http://localhost:8080/
-echo   - H2 Database:   http://localhost:8080/h2-console
-echo     (JDBC URL: jdbc:h2:mem:palaisdb ^| User: SA ^| Pass: [none])
-echo   -----------------------------------------------------
-echo   To stop the servers, close the two terminal windows 
-echo   named "Cloud Rasoi - Backend Server" and "Cloud Rasoi - Frontend Dev Server".
-echo =========================================================
-echo.
-pause
+echo Cloud Rasoi 2.0 is launching!
+echo   Storefront:    http://localhost:5173/
+echo   Browse Food:   http://localhost:5173/explore
+echo   Kitchen Board: http://localhost:5173/operations/kitchen
+echo   Dispatch:      http://localhost:5173/operations/dispatch
+echo   Readiness:     http://localhost:8080/actuator/health/readiness
+echo   Demo accounts: .local\demo-accounts.json
+endlocal

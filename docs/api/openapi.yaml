@@ -1,0 +1,115 @@
+openapi: 3.1.0
+info:
+  title: Cloud Rasoi 2.0 API
+  version: 2.0.0
+  description: Versioned backend API for Cloud Rasoi local and production deployments.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local backend server
+paths:
+  /auth/csrf:
+    get:
+      summary: Bootstrap CSRF token
+      responses:
+        "200":
+          description: CSRF token payload
+  /auth/register:
+    post:
+      summary: Register a new customer account
+      responses:
+        "201":
+          description: Account created with in-memory access token and HttpOnly refresh cookie
+        "400":
+          description: Invalid input (problem+json)
+        "409":
+          description: Account already exists
+  /auth/login:
+    post:
+      summary: Sign in with username/email and password
+      responses:
+        "200":
+          description: Authenticated session
+        "401":
+          description: Invalid credentials
+  /auth/refresh:
+    post:
+      summary: Rotate refresh cookie and issue new access token
+      responses:
+        "200":
+          description: Refreshed access token
+        "401":
+          description: Missing or invalid refresh token
+  /auth/logout:
+    post:
+      summary: Revoke refresh session and clear cookie
+      responses:
+        "204":
+          description: Logged out
+  /me:
+    get:
+      summary: Load current authenticated principal
+      responses:
+        "200":
+          description: Safe user DTO (never exposes password hash)
+  /me/addresses:
+    get:
+      summary: List current user addresses
+    post:
+      summary: Create address with validated coordinates
+  /kitchens:
+    get:
+      summary: List kitchens with optional zone filter
+  /kitchens/{id}/menu:
+    get:
+      summary: List menu items for a kitchen
+  /kitchens/{id}/items/{itemId}:
+    patch:
+      summary: Toggle item availability (kitchen manager / admin only)
+  /search:
+    get:
+      summary: Search kitchens and dishes with diet/zone/budget filters
+  /quotes:
+    post:
+      summary: Create server-calculated expiring quote in INR paise
+  /orders:
+    post:
+      summary: Place order from valid single-use quote with Idempotency-Key
+  /orders/{id}:
+    get:
+      summary: Get authorized order details and line items
+  /orders/{id}/transitions:
+    post:
+      summary: Apply role-checked order state transition
+  /orders/{id}/events:
+    get:
+      summary: Authorized SSE stream of immutable order events
+  /operations/orders:
+    get:
+      summary: Scoped kitchen/dispatch/rider order queue
+  /assistant/chat:
+    post:
+      summary: Grounded EN/HI/Hinglish food assistant (JSON or AI SDK UI stream)
+  /assistant/plan:
+    post:
+      summary: Deterministic delivered-budget meal planner
+  /assistant/proposals/{id}/confirm:
+    post:
+      summary: Single-use confirmation of a proposed cart change
+  /assistant/transcriptions:
+    post:
+      summary: Voice transcription adapter (disabled safely unless approved)
+  /assistant/feedback:
+    post:
+      summary: Submit assistant feedback
+  /assistant/threads/{id}:
+    delete:
+      summary: Delete assistant thread
+  /support/tickets:
+    post:
+      summary: Submit internal support ticket
+  /newsletter/subscribe:
+    post:
+      summary: Subscribe to newsletter with honest persistence outcome
+  /contact:
+    post:
+      summary: Submit contact inquiry

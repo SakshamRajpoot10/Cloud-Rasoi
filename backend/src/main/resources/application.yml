@@ -1,31 +1,47 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
 
 spring:
-  datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:h2:mem:palaisdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE}
-    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.h2.Driver}
-    username: ${SPRING_DATASOURCE_USERNAME:sa}
-    password: ${SPRING_DATASOURCE_PASSWORD:password}
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
-      settings:
-        web-allow-others: true
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
   sql:
     init:
-      mode: ${SPRING_SQL_INIT_MODE:always}
-  jpa:
-    defer-datasource-initialization: true
-    hibernate:
-      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
+      mode: never
+  h2:
+    console:
+      enabled: false
+
+cloud-rasoi:
+  jwt:
+    issuer: ${JWT_ISSUER:cloud-rasoi-local}
+    audience: ${JWT_AUDIENCE:cloud-rasoi-web}
+    secret: ${JWT_SECRET:}
+    access-ttl-seconds: 900
+    refresh-ttl-seconds: 604800
+  cors:
+    allowed-origins: ${ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  payment:
+    mode: ${PAYMENT_MODE:mock}
+  ai:
+    mode: ${AI_MODE:mock}
+    enabled: ${AI_ENABLED:true}
+    live-allowed: ${AI_LIVE_ALLOWED:false}
+    daily-budget-inr: ${AI_DAILY_BUDGET_INR:0}
+    web-search-enabled: ${WEB_SEARCH_ENABLED:false}
+    voice-remote-enabled: ${VOICE_REMOTE_ENABLED:false}
+    gemini-enabled: ${GEMINI_ENABLED:false}
+    gemini-chat-model: ${GEMINI_CHAT_MODEL:}
+    gemini-embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-2}
+    groq-chat-model: ${GROQ_CHAT_MODEL:}
+    groq-stt-model: ${GROQ_STT_MODEL:whisper-large-v3-turbo}
+    openrouter-model: ${OPENROUTER_MODEL:openrouter/free}
 
 logging:
   level:
     org.springframework.security: INFO
-    org.hibernate.SQL: DEBUG
+    org.hibernate.SQL: WARN

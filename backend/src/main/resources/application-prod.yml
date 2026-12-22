@@ -1,0 +1,30 @@
+# Production profile: strictly PostgreSQL, fail-closed without H2 or demo data
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    driver-class-name: org.postgresql.Driver
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+      connection-timeout: 5000
+  h2:
+    console:
+      enabled: false
+  sql:
+    init:
+      mode: never
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+cloud-rasoi:
+  local-seed:
+    enabled: false
+  cookie:
+    secure: true
+  otp:
+    dev-preview: false
