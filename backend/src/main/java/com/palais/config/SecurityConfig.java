@@ -55,7 +55,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Health endpoints
                 .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
-                // Public Auth bootstrap (passwordless OTP + legacy staff/local login)
+                // Public Auth bootstrap (Phone.Email redirect callback + OTP + local staff login)
+                .requestMatchers("/api/auth/phone-email/status", "/api/auth/phone-email/start", "/api/auth/phone-email/callback").permitAll()
                 .requestMatchers("/api/v1/auth/csrf", "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/otp/request", "/api/v1/auth/otp/verify", "/api/v1/auth/forgot-password").permitAll()
                 // Public catalog & discovery reads
                 .requestMatchers(HttpMethod.GET, "/api/v1/kitchens", "/api/v1/kitchens/**", "/api/v1/search", "/api/v1/products", "/api/v1/recipes", "/api/v1/recipes/**", "/api/v1/featured").permitAll()
