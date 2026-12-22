@@ -160,6 +160,9 @@ export const api = {
   },
   forgotPassword: (identifier) =>
     apiRequest('/api/v1/auth/forgot-password', { method: 'POST', body: { identifier } }),
+  phoneEmailStatus: () => apiRequest('/api/auth/phone-email/status'),
+  startPhoneEmail: (destination = 'LOGIN') =>
+    apiRequest('/api/auth/phone-email/start', { method: 'POST', body: { destination } }),
   getAddresses: () => apiRequest('/api/v1/me/addresses'),
   addAddress: (payload) => apiRequest('/api/v1/me/addresses', { method: 'POST', body: payload }),
   deleteAddress: (id) => apiRequest(`/api/v1/me/addresses/${id}`, { method: 'DELETE' }),

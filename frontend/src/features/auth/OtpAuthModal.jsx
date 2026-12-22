@@ -24,15 +24,34 @@ export default function OtpAuthModal({ isOpen, onClose, onSuccess }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [phoneEmailEnabled, setPhoneEmailEnabled] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
+    api.phoneEmailStatus().then((res) => setPhoneEmailEnabled(Boolean(res?.enabled))).catch(() => setPhoneEmailEnabled(false));
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
+
+  const handleContinueWithPhoneEmail = async () => {
+    if (busy) return;
+    setError('');
+    setInfo('');
+    setBusy(true);
+    try {
+      const start = await api.startPhoneEmail('LOGIN');
+      if (start?.authorizationUrl) {
+        window.location.assign(start.authorizationUrl);
+      }
+    } catch (err) {
+      setError(err.message || 'Phone sign-in is temporarily unavailable. Please use another sign-in option.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -152,6 +171,23 @@ export default function OtpAuthModal({ isOpen, onClose, onSuccess }) {
 
         {mode === 'otp' && step === 'input' && (
           <>
+            {phoneEmailEnabled && (
+              <div style={{ marginBottom: '12px' }}>
+                <button
+                  type="button"
+                  className="cr-otp-submit"
+                  style={{ width: '100%' }}
+                  disabled={busy}
+                  onClick={handleContinueWithPhoneEmail}
+                >
+                  <Phone size={15} /> Continue with phone (Phone.Email)
+                </button>
+                <p style={{ fontSize: '11px', color: '#4f6b5c', marginTop: '6px', textAlign: 'center' }}>
+                  Phone verification is handled securely by Phone.Email.
+                </p>
+              </div>
+            )}
+
             <div className="cr-otp-tabs">
               <button
                 type="button"
