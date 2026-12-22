@@ -8,11 +8,9 @@ services:
     healthCheckPath: /actuator/health/readiness
     envVars:
       - key: SPRING_PROFILES_ACTIVE
-        value: prod
-      - key: SPRING_SQL_INIT_MODE
-        value: never
-      - key: SPRING_JPA_HIBERNATE_DDL_AUTO
-        value: validate
+        value: local
+      - key: ALLOWED_ORIGINS
+        value: https://cloud-rasoi-nine.vercel.app,https://cloud-rasoi-app.vercel.app,http://localhost:5173
       - key: AI_MODE
         value: mock
       - key: AI_LIVE_ALLOWED

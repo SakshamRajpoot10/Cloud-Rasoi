@@ -1,6 +1,7 @@
 {
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/api/(.*)", "destination": "https://cloud-rasoi-backend.onrender.com/api/$1" },
+    { "source": "/actuator/(.*)", "destination": "https://cloud-rasoi-backend.onrender.com/actuator/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

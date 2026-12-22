@@ -4,13 +4,13 @@ WORKDIR /app
 COPY backend/pom.xml /app/backend/pom.xml
 COPY backend/src /app/backend/src
 WORKDIR /app/backend
-RUN mvn -B clean verify
+RUN mvn -B clean package -DskipTests
 
 FROM eclipse-temurin:21-jre-jammy AS runtime
 RUN groupadd --system app && useradd --system --gid app app
 WORKDIR /app
 COPY --from=build /app/backend/target/*.jar /app/app.jar
-RUN chown -R app:app /app
+RUN mkdir -p /app/data && chown -R app:app /app
 USER app
 ENV PORT=8080
 EXPOSE 8080

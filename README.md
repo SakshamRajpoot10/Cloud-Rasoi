@@ -14,7 +14,16 @@
   <img src="https://img.shields.io/badge/AI%20Evals-20%2F20%20(100%25)-24963F?style=flat-square" alt="AI Evals" />
 </p>
 
-> Created by **Saksham Rajpoot** ([@SakshamRajpoot10](https://github.com/SakshamRajpoot10))
+> Created by **Saksham Rajpoot** ([@SakshamRajpoot10](https://github.com/SakshamRajpoot10))  
+> **Live Storefront:** [cloud-rasoi-nine.vercel.app](https://cloud-rasoi-nine.vercel.app) • **Backend API:** [cloud-rasoi-backend.onrender.com](https://cloud-rasoi-backend.onrender.com/actuator/health/readiness)
+
+---
+
+## 🖼️ Showcase Gallery
+
+| Dosa Express | Royal Biryani House | Chaat Corner | Spicy Tadka | Sweet Delight |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="frontend/public/images/dosa_express.png" width="160" alt="Dosa Express" /> | <img src="frontend/public/images/royal_biryani.png" width="160" alt="Royal Biryani House" /> | <img src="frontend/public/images/chaat_corner.png" width="160" alt="Chaat Corner" /> | <img src="frontend/public/images/spicy_tadka.png" width="160" alt="Spicy Tadka" /> | <img src="frontend/public/images/sweet_delight.png" width="160" alt="Sweet Delight" /> |
 
 ---
 
